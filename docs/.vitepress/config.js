@@ -1,9 +1,15 @@
+import llmstxt from 'vitepress-plugin-llms';
+
 export default {
   title: 'TODOseq',
   description: 'Lightweight, keyword-based task tracker for Obsidian',
   base: '/obsidian-todoseq/',
   outline: [2, 3],
   srcExclude: ['**/DESIGN.md', 'adr/**'],
+
+  vite: {
+    plugins: [llmstxt()],
+  },
 
   themeConfig: {
     nav: [

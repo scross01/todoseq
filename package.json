@@ -38,7 +38,8 @@
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.76.0",
     "v8-to-istanbul": "^9.3.0",
-    "vitepress": "^1.6.4"
+    "vitepress": "^1.6.4",
+    "vitepress-plugin-llms": "^1.16.0"
   },
   "scripts": {
     "dev": "node esbuild.config.mjs",
