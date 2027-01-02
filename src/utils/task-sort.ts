@@ -179,13 +179,14 @@ export function keywordSortComparator(
   a: Task,
   b: Task,
   config: KeywordSortConfig,
+  invertSortOrder = false,
 ): number {
   const groupA = getKeywordGroup(a, config);
   const groupB = getKeywordGroup(b, config);
 
-  // Compare groups - lower group number = higher priority
+  // Compare groups - lower group number = higher priority (reversed when inverted)
   if (groupA !== groupB) {
-    return groupA - groupB;
+    return invertSortOrder ? groupB - groupA : groupA - groupB;
   }
 
   // Same group - compare by keyword position within the group
@@ -196,7 +197,7 @@ export function keywordSortComparator(
 
   // If both keywords have defined positions, sort by position
   if (posA !== -1 && posB !== -1 && posA !== posB) {
-    return posA - posB;
+    return invertSortOrder ? posB - posA : posA - posB;
   }
 
   // If only one has a position, it comes first
@@ -481,102 +482,84 @@ function getSortFunction(
   sortMethod: SortMethod,
   keywordConfig?: KeywordSortConfig,
   urgencyAccessor?: UrgencyScoreAccessor,
+  invertSortOrder = false,
 ): (a: Task, b: Task) => number {
+  const tieBreak = (a: Task, b: Task): number =>
+    keywordConfig
+      ? keywordSortComparator(a, b, keywordConfig)
+      : taskComparator(a, b);
+
   switch (sortMethod) {
     case 'sortByScheduled':
       return (a, b) => {
         if (!a.scheduledDate && !b.scheduledDate) {
-          if (keywordConfig) {
-            return keywordSortComparator(a, b, keywordConfig);
-          }
-          return taskComparator(a, b);
+          return tieBreak(a, b);
         }
         if (!a.scheduledDate) return 1;
         if (!b.scheduledDate) return -1;
 
         const dateDiff = a.scheduledDate.getTime() - b.scheduledDate.getTime();
         if (dateDiff !== 0) {
-          return dateDiff;
+          return invertSortOrder ? -dateDiff : dateDiff;
         }
 
         // If scheduled dates are equal, use keyword sort as secondary
-        if (keywordConfig) {
-          return keywordSortComparator(a, b, keywordConfig);
-        }
-        return taskComparator(a, b);
+        return tieBreak(a, b);
       };
 
     case 'sortByDeadline':
       return (a, b) => {
         if (!a.deadlineDate && !b.deadlineDate) {
-          if (keywordConfig) {
-            return keywordSortComparator(a, b, keywordConfig);
-          }
-          return taskComparator(a, b);
+          return tieBreak(a, b);
         }
         if (!a.deadlineDate) return 1;
         if (!b.deadlineDate) return -1;
 
         const dateDiff = a.deadlineDate.getTime() - b.deadlineDate.getTime();
         if (dateDiff !== 0) {
-          return dateDiff;
+          return invertSortOrder ? -dateDiff : dateDiff;
         }
 
         // If deadline dates are equal, use keyword sort as secondary
-        if (keywordConfig) {
-          return keywordSortComparator(a, b, keywordConfig);
-        }
-        return taskComparator(a, b);
+        return tieBreak(a, b);
       };
 
     case 'sortByClosedDate':
       return (a, b) => {
         // Tasks without closed dates go to the end
         if (!a.closedDate && !b.closedDate) {
-          if (keywordConfig) {
-            return keywordSortComparator(a, b, keywordConfig);
-          }
-          return taskComparator(a, b);
+          return tieBreak(a, b);
         }
         if (!a.closedDate) return 1;
         if (!b.closedDate) return -1;
 
-        // Compare closed dates (earlier first)
+        // Compare closed dates (earlier first, or later first when inverted)
         const dateDiff = a.closedDate.getTime() - b.closedDate.getTime();
         if (dateDiff !== 0) {
-          return dateDiff;
+          return invertSortOrder ? -dateDiff : dateDiff;
         }
 
         // If closed dates are equal, use keyword sort as secondary
-        if (keywordConfig) {
-          return keywordSortComparator(a, b, keywordConfig);
-        }
-        return taskComparator(a, b);
+        return tieBreak(a, b);
       };
 
     case 'sortByStarted':
       return (a, b) => {
         // Tasks without started dates go to the end (matches sortByClosedDate convention)
         if (!a.startedDate && !b.startedDate) {
-          if (keywordConfig) {
-            return keywordSortComparator(a, b, keywordConfig);
-          }
-          return taskComparator(a, b);
+          return tieBreak(a, b);
         }
         if (!a.startedDate) return 1;
         if (!b.startedDate) return -1;
 
-        // Compare started dates (earlier first)
+        // Compare started dates (earlier first, or later first when inverted)
         const dateDiff = a.startedDate.getTime() - b.startedDate.getTime();
         if (dateDiff !== 0) {
-          return dateDiff;
+          return invertSortOrder ? -dateDiff : dateDiff;
         }
 
         // If started dates are equal, use keyword sort as secondary
-        if (keywordConfig) {
-          return keywordSortComparator(a, b, keywordConfig);
-        }
-        return taskComparator(a, b);
+        return tieBreak(a, b);
       };
 
     case 'sortByPriority':
@@ -585,15 +568,21 @@ function getSortFunction(
         const aPriority = a.priority ? priorityOrder[a.priority] : 0;
         const bPriority = b.priority ? priorityOrder[b.priority] : 0;
 
+        // Tasks without priority always stay at the end
+        if (aPriority === 0 && bPriority === 0) {
+          return tieBreak(a, b);
+        }
+        if (aPriority === 0) return 1;
+        if (bPriority === 0) return -1;
+
         if (aPriority !== bPriority) {
-          return bPriority - aPriority; // Higher priority first
+          return invertSortOrder
+            ? aPriority - bPriority
+            : bPriority - aPriority;
         }
 
         // If priorities are equal, use keyword sort as secondary
-        if (keywordConfig) {
-          return keywordSortComparator(a, b, keywordConfig);
-        }
-        return taskComparator(a, b);
+        return tieBreak(a, b);
       };
 
     case 'sortByUrgency':
@@ -607,28 +596,26 @@ function getSortFunction(
         if (aUrgency === null) return 1;
         if (bUrgency === null) return -1;
 
-        // Sort by urgency descending (higher urgency first)
+        // Sort by urgency descending (higher urgency first, or lower first when inverted)
         if (aUrgency !== bUrgency) {
-          return bUrgency - aUrgency;
+          return invertSortOrder ? aUrgency - bUrgency : bUrgency - aUrgency;
         }
 
         // If urgencies are equal, use keyword sort as secondary
-        if (keywordConfig) {
-          return keywordSortComparator(a, b, keywordConfig);
-        }
-        return taskComparator(a, b);
+        return tieBreak(a, b);
       };
 
     case 'sortByKeyword':
       if (keywordConfig) {
-        return (a, b) => keywordSortComparator(a, b, keywordConfig);
+        return (a, b) =>
+          keywordSortComparator(a, b, keywordConfig, invertSortOrder);
       }
       // Fallback to default if no config provided
-      return taskComparator;
+      return invertSortOrder ? (a, b) => taskComparator(b, a) : taskComparator;
 
     case 'default':
     default:
-      return taskComparator;
+      return invertSortOrder ? (a, b) => taskComparator(b, a) : taskComparator;
   }
 }
 
@@ -657,6 +644,7 @@ export function sortTasksInBlocks(
   warningPeriodSettings?: WarningPeriodSettings,
   classifications?: Map<Task, TaskClassification>,
   urgencyAccessor?: UrgencyScoreAccessor,
+  invertSortOrder = false,
 ): TaskBlock[] {
   // Classify all tasks - don't sort yet
   const classified: Record<TaskCategory, Task[]> = {
@@ -680,6 +668,7 @@ export function sortTasksInBlocks(
     sortMethod,
     keywordConfig,
     urgencyAccessor,
+    invertSortOrder,
   );
 
   const blocks: TaskBlock[] = [];
@@ -785,6 +774,7 @@ export function sortTasksWithThreeBlockSystem(
   warningPeriodSettings?: WarningPeriodSettings,
   classifications?: Map<Task, TaskClassification>,
   urgencyAccessor?: UrgencyScoreAccessor,
+  invertSortOrder = false,
 ): Task[] {
   const blocks = sortTasksInBlocks(
     tasks,
@@ -796,6 +786,7 @@ export function sortTasksWithThreeBlockSystem(
     warningPeriodSettings,
     classifications,
     urgencyAccessor,
+    invertSortOrder,
   );
   return flattenBlocks(blocks);
 }

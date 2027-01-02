@@ -12,6 +12,7 @@ export interface SavedSearch {
     | 'sortByPriority'
     | 'sortByUrgency'
     | 'sortByKeyword'; // optional override
+  invertSortOrder?: boolean; // optional override
   futureTaskSorting?: 'showAll' | 'showUpcoming' | 'sortToEnd' | 'hideFuture'; // optional override
   matchCase?: boolean; // optional: enable case-sensitive search
 }
@@ -92,6 +93,7 @@ export interface TodoTrackerSettings {
     | 'sortByPriority'
     | 'sortByUrgency'
     | 'sortByKeyword'; // default sort method for task list view
+  invertSortOrder: boolean; // whether to invert the default sort order in task list view
   languageCommentSupport: boolean; // language-specific comment support settings
   weekStartsOn: 'Monday' | 'Sunday'; // controls which day the week starts on for date filtering
   formatTaskKeywords: boolean; // format task keywords in editor
@@ -178,6 +180,7 @@ export const DefaultSettings: TodoTrackerSettings = {
   taskListViewMode: 'showAll',
   futureTaskSorting: 'showAll',
   defaultSortMethod: 'default', // Default to file path sorting
+  invertSortOrder: false, // Default to natural sort order
   languageCommentSupport: false,
   weekStartsOn: 'Monday', // Default to Monday as requested
   formatTaskKeywords: true, // Default to enabled

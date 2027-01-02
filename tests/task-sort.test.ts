@@ -2694,4 +2694,762 @@ describe('Keyword Sort Feature', () => {
       });
     });
   });
+
+  describe('Inverted Sort Order', () => {
+    const now = new Date(2024, 0, 15, 12, 0);
+    const pastDate = new Date(2024, 0, 10, 12, 0);
+    const todayDate = new Date(2024, 0, 15, 8, 0);
+    const upcomingDate = new Date(2024, 0, 18, 12, 0);
+    const futureDate = new Date(2024, 0, 25, 12, 0);
+
+    const createTask = (overrides: Partial<Task> = {}): Task =>
+      createBaseTask({
+        line: 1,
+        rawText: 'TODO Test task',
+        listMarker: '- ',
+        text: 'Test task',
+        tail: '',
+        ...overrides,
+      });
+
+    const createKeywordConfig = (
+      overrides: Partial<{
+        activeKeywords: string[];
+        inactiveKeywords: string[];
+        waitingKeywords: string[];
+        completedKeywords: string[];
+      }> = {},
+    ): KeywordSortConfig => {
+      const activeKeywordsOrder = [
+        'NOW',
+        'DOING',
+        'IN-PROGRESS',
+        ...(overrides.activeKeywords ?? []),
+      ];
+      const inactiveKeywordsOrder = [
+        'TODO',
+        'LATER',
+        ...(overrides.inactiveKeywords ?? []),
+      ];
+      const waitingKeywordsOrder = [
+        'WAIT',
+        'WAITING',
+        ...(overrides.waitingKeywords ?? []),
+      ];
+      const completedKeywordsOrder = [
+        'DONE',
+        'CANCELED',
+        'CANCELLED',
+        ...(overrides.completedKeywords ?? []),
+      ];
+
+      return {
+        activeKeywords: new Set(activeKeywordsOrder),
+        activeKeywordsOrder,
+        inactiveKeywords: new Set(inactiveKeywordsOrder),
+        inactiveKeywordsOrder,
+        waitingKeywords: new Set(waitingKeywordsOrder),
+        waitingKeywordsOrder,
+        completedKeywords: new Set(completedKeywordsOrder),
+        completedKeywordsOrder,
+      };
+    };
+
+    it('inverts default sort (file path Z->A and line number high->low)', () => {
+      const t1 = createTask({
+        path: 'Journal/2026-01-01.md',
+        line: 2,
+        text: 'Jan L2',
+      });
+      const t2 = createTask({
+        path: 'Journal/2026-01-01.md',
+        line: 10,
+        text: 'Jan L10',
+      });
+      const t3 = createTask({
+        path: 'Journal/2026-12-31.md',
+        line: 1,
+        text: 'Dec L1',
+      });
+      const t4 = createTask({
+        path: 'Journal/2026-12-31.md',
+        line: 5,
+        text: 'Dec L5',
+      });
+
+      const normal = sortTasksWithThreeBlockSystem(
+        [t3, t2, t4, t1],
+        now,
+        'showAll',
+        'showAll',
+        'default',
+      );
+      expect(normal.map((t) => t.text)).toEqual([
+        'Jan L2',
+        'Jan L10',
+        'Dec L1',
+        'Dec L5',
+      ]);
+
+      const inverted = sortTasksWithThreeBlockSystem(
+        [t1, t2, t3, t4],
+        now,
+        'showAll',
+        'showAll',
+        'default',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+      expect(inverted.map((t) => t.text)).toEqual([
+        'Dec L5',
+        'Dec L1',
+        'Jan L10',
+        'Jan L2',
+      ]);
+    });
+
+    it.each([
+      ['sortByScheduled', 'scheduledDate'],
+      ['sortByDeadline', 'deadlineDate'],
+      ['sortByClosedDate', 'closedDate'],
+      ['sortByStarted', 'startedDate'],
+    ] as const)(
+      'inverts %s (latest first), keeps missing dates last, and preserves forward tie-breaks',
+      (sortMethod, dateField) => {
+        const config = createKeywordConfig();
+        const early = createTask({
+          [dateField]: new Date(2024, 0, 5, 9, 0),
+          state: 'TODO',
+          path: 'a.md',
+          line: 1,
+          text: 'Early',
+        });
+        const lateActive = createTask({
+          [dateField]: new Date(2024, 0, 14, 9, 0),
+          state: 'NOW',
+          path: 'z.md',
+          line: 1,
+          text: 'Late NOW',
+        });
+        const lateInactive = createTask({
+          [dateField]: new Date(2024, 0, 14, 9, 0),
+          state: 'TODO',
+          path: 'a.md',
+          line: 1,
+          text: 'Late TODO',
+        });
+        const noDateActive = createTask({
+          [dateField]: null,
+          state: 'NOW',
+          path: 'z.md',
+          line: 2,
+          text: 'NoDate NOW',
+        });
+        const noDateInactive = createTask({
+          [dateField]: null,
+          state: 'TODO',
+          path: 'a.md',
+          line: 2,
+          text: 'NoDate TODO',
+        });
+
+        const inverted = sortTasksWithThreeBlockSystem(
+          [noDateInactive, early, lateInactive, noDateActive, lateActive],
+          now,
+          'showAll',
+          'showAll',
+          sortMethod,
+          config,
+          undefined,
+          undefined,
+          undefined,
+          true,
+        );
+
+        expect(inverted.map((t) => t.text)).toEqual([
+          'Late NOW',
+          'Late TODO',
+          'Early',
+          'NoDate NOW',
+          'NoDate TODO',
+        ]);
+      },
+    );
+
+    it('inverts sortByPriority (low->med->high), keeps null priority last, and preserves tie-breaks', () => {
+      const config = createKeywordConfig();
+      const high = createTask({
+        priority: 'high',
+        state: 'TODO',
+        path: 'a.md',
+        line: 1,
+        text: 'High',
+      });
+      const medActive = createTask({
+        priority: 'med',
+        state: 'NOW',
+        path: 'z.md',
+        line: 1,
+        text: 'Med NOW',
+      });
+      const medInactive = createTask({
+        priority: 'med',
+        state: 'TODO',
+        path: 'a.md',
+        line: 1,
+        text: 'Med TODO',
+      });
+      const low = createTask({
+        priority: 'low',
+        state: 'TODO',
+        path: 'b.md',
+        line: 1,
+        text: 'Low',
+      });
+      const noneActive = createTask({
+        priority: null,
+        state: 'NOW',
+        path: 'z.md',
+        line: 2,
+        text: 'None NOW',
+      });
+      const noneInactive = createTask({
+        priority: null,
+        state: 'TODO',
+        path: 'a.md',
+        line: 2,
+        text: 'None TODO',
+      });
+
+      const inverted = sortTasksWithThreeBlockSystem(
+        [high, noneInactive, medInactive, low, noneActive, medActive],
+        now,
+        'showAll',
+        'showAll',
+        'sortByPriority',
+        config,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+
+      expect(inverted.map((t) => t.text)).toEqual([
+        'Low',
+        'Med NOW',
+        'Med TODO',
+        'High',
+        'None NOW',
+        'None TODO',
+      ]);
+    });
+
+    it('inverts sortByUrgency (lowest->highest), supports custom urgencyAccessor, keeps null last', () => {
+      const config = createKeywordConfig();
+      const blocker = createTask({
+        path: 'a.md',
+        line: 1,
+        state: 'TODO',
+        urgency: 2,
+        text: 'Blocker',
+      });
+      const midActive = createTask({
+        path: 'z.md',
+        line: 2,
+        state: 'NOW',
+        urgency: 4,
+        text: 'Mid NOW',
+      });
+      const midInactive = createTask({
+        path: 'a.md',
+        line: 2,
+        state: 'TODO',
+        urgency: 4,
+        text: 'Mid TODO',
+      });
+      const nullA = createTask({
+        path: 'a.md',
+        line: 3,
+        state: 'TODO',
+        urgency: null,
+        text: 'Null A',
+      });
+      const nullB = createTask({
+        path: 'b.md',
+        line: 3,
+        state: 'NOW',
+        urgency: null,
+        text: 'Null B',
+      });
+
+      // With blocking coefficient +3, Blocker has effective urgency 5 (> 4)
+      const accessor = createUrgencyScoreAccessor(
+        [blocker, midActive, midInactive, nullA, nullB],
+        {
+          blockingKeys: new Set([getTaskKey(blocker)]),
+          blockingCoefficient: 3,
+        },
+      );
+
+      const inverted = sortTasksWithThreeBlockSystem(
+        [nullB, blocker, midInactive, nullA, midActive],
+        now,
+        'showAll',
+        'showAll',
+        'sortByUrgency',
+        config,
+        undefined,
+        undefined,
+        accessor,
+        true,
+      );
+
+      expect(inverted.map((t) => t.text)).toEqual([
+        'Mid NOW',
+        'Mid TODO',
+        'Blocker',
+        'Null A',
+        'Null B',
+      ]);
+    });
+
+    it('inverts sortByKeyword across groups and intra-group order, keeps unknown positions last in group, and falls back to inverted taskComparator without config', () => {
+      const config = createKeywordConfig({
+        activeKeywords: ['REVIEW'],
+        inactiveKeywords: ['PLANNED'],
+      });
+      const tNow = createTask({ state: 'NOW', path: 'a.md', line: 1 });
+      const tReview = createTask({ state: 'REVIEW', path: 'a.md', line: 2 });
+      const tTodo = createTask({ state: 'TODO', path: 'a.md', line: 3 });
+      const tPlanned = createTask({ state: 'PLANNED', path: 'a.md', line: 4 });
+      const tUnknown = createTask({ state: 'CUSTOM', path: 'a.md', line: 5 });
+      const tWait = createTask({ state: 'WAIT', path: 'a.md', line: 6 });
+      const tWaiting = createTask({ state: 'WAITING', path: 'a.md', line: 7 });
+      const tDoneA = createTask({
+        state: 'DONE',
+        completed: true,
+        path: 'a.md',
+        line: 8,
+      });
+      const tDoneB = createTask({
+        state: 'DONE',
+        completed: true,
+        path: 'b.md',
+        line: 8,
+      });
+      const tCanceled = createTask({
+        state: 'CANCELED',
+        completed: true,
+        path: 'a.md',
+        line: 9,
+      });
+      // Completed task whose keyword is not listed in completedKeywordsOrder
+      const tCompletedUnknownPos = createTask({
+        state: 'ARCHIVED_CUSTOM',
+        completed: true,
+        path: 'a.md',
+        line: 10,
+      });
+
+      const inverted = sortTasksWithThreeBlockSystem(
+        [
+          tNow,
+          tReview,
+          tTodo,
+          tPlanned,
+          tUnknown,
+          tWait,
+          tWaiting,
+          tDoneB,
+          tDoneA,
+          tCanceled,
+          tCompletedUnknownPos,
+        ],
+        now,
+        'showAll',
+        'showAll',
+        'sortByKeyword',
+        config,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+
+      // Group 5 (CANCELED -> DONE a.md -> DONE b.md -> undefined pos) ->
+      // Group 4 (WAITING -> WAIT) -> Group 3 (CUSTOM) ->
+      // Group 2 (PLANNED -> TODO) -> Group 1 (REVIEW -> NOW)
+      expect(inverted.map((t) => `${t.state}:${t.path}`)).toEqual([
+        'CANCELED:a.md',
+        'DONE:a.md',
+        'DONE:b.md',
+        'ARCHIVED_CUSTOM:a.md',
+        'WAITING:a.md',
+        'WAIT:a.md',
+        'CUSTOM:a.md',
+        'PLANNED:a.md',
+        'TODO:a.md',
+        'REVIEW:a.md',
+        'NOW:a.md',
+      ]);
+
+      // Fallback when no keywordConfig is supplied: inverted taskComparator
+      const fallback = sortTasksWithThreeBlockSystem(
+        [
+          createTask({ path: 'a.md', line: 1, text: 'A1' }),
+          createTask({ path: 'b.md', line: 1, text: 'B1' }),
+          createTask({ path: 'b.md', line: 5, text: 'B5' }),
+        ],
+        now,
+        'showAll',
+        'showAll',
+        'sortByKeyword',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+      expect(fallback.map((t) => t.text)).toEqual(['B5', 'B1', 'A1']);
+    });
+
+    it('preserves three-block order (main, future, completed) while inverting inside each block', () => {
+      const currentEarly = createTask({
+        scheduledDate: pastDate,
+        closedDate: new Date(2024, 0, 1),
+        path: 'a.md',
+        line: 1,
+        text: 'Current A',
+      });
+      const currentLate = createTask({
+        scheduledDate: todayDate,
+        closedDate: new Date(2024, 0, 2),
+        path: 'b.md',
+        line: 1,
+        text: 'Current B',
+      });
+      const futureEarly = createTask({
+        scheduledDate: upcomingDate,
+        path: 'a.md',
+        line: 2,
+        text: 'Future Early',
+      });
+      const futureLate = createTask({
+        scheduledDate: futureDate,
+        path: 'b.md',
+        line: 2,
+        text: 'Future Late',
+      });
+      const completedOld = createTask({
+        completed: true,
+        state: 'DONE',
+        closedDate: new Date(2024, 0, 10),
+        text: 'Completed Old',
+      });
+      const completedRecent = createTask({
+        completed: true,
+        state: 'DONE',
+        closedDate: new Date(2024, 0, 14),
+        text: 'Completed Recent',
+      });
+      const completedNoClosed = createTask({
+        completed: true,
+        state: 'DONE',
+        closedDate: null,
+        text: 'Completed NoDate',
+      });
+
+      const blocksByPath = sortTasksInBlocks(
+        [
+          currentEarly,
+          currentLate,
+          futureEarly,
+          futureLate,
+          completedOld,
+          completedRecent,
+        ],
+        now,
+        'sortToEnd',
+        'sortToEnd',
+        'default',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+
+      expect(blocksByPath.map((b) => b.type)).toEqual([
+        'main',
+        'future',
+        'completed',
+      ]);
+      expect(blocksByPath[0].tasks.map((t) => t.text)).toEqual([
+        'Current B',
+        'Current A',
+      ]);
+      expect(blocksByPath[1].tasks.map((t) => t.text)).toEqual([
+        'Future Late',
+        'Future Early',
+      ]);
+
+      const blocksByClosed = sortTasksInBlocks(
+        [
+          currentEarly,
+          futureEarly,
+          completedNoClosed,
+          completedOld,
+          completedRecent,
+        ],
+        now,
+        'sortToEnd',
+        'sortToEnd',
+        'sortByClosedDate',
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        true,
+      );
+
+      expect(blocksByClosed.map((b) => b.type)).toEqual([
+        'main',
+        'future',
+        'completed',
+      ]);
+      expect(blocksByClosed[2].tasks.map((t) => t.text)).toEqual([
+        'Completed Recent',
+        'Completed Old',
+        'Completed NoDate',
+      ]);
+    });
+
+    it('satisfies strict weak ordering (reflexivity without -0, antisymmetry, transitivity) across all 8 sort methods when inverted', () => {
+      const config = createKeywordConfig();
+      const sample: Task[] = [
+        createTask({
+          path: 'a.md',
+          line: 1,
+          state: 'NOW',
+          priority: 'high',
+          urgency: 10,
+          scheduledDate: new Date(2024, 0, 5),
+          deadlineDate: new Date(2024, 0, 6),
+          closedDate: new Date(2024, 0, 7),
+          startedDate: new Date(2024, 0, 4),
+        }),
+        createTask({
+          path: 'a.md',
+          line: 2,
+          state: 'TODO',
+          priority: 'med',
+          urgency: 5,
+          scheduledDate: new Date(2024, 0, 5),
+          deadlineDate: null,
+          closedDate: new Date(2024, 0, 9),
+          startedDate: new Date(2024, 0, 4),
+        }),
+        createTask({
+          path: 'b.md',
+          line: 1,
+          state: 'WAIT',
+          priority: 'low',
+          urgency: 5,
+          scheduledDate: new Date(2024, 0, 10),
+          deadlineDate: new Date(2024, 0, 12),
+          closedDate: null,
+          startedDate: null,
+        }),
+        createTask({
+          path: 'b.md',
+          line: 2,
+          state: 'DONE',
+          completed: true,
+          priority: null,
+          urgency: null,
+          scheduledDate: null,
+          deadlineDate: null,
+          closedDate: null,
+          startedDate: null,
+        }),
+        createTask({
+          path: 'c.md',
+          line: 1,
+          state: 'CUSTOM',
+          priority: null,
+          urgency: null,
+          scheduledDate: null,
+          deadlineDate: new Date(2024, 0, 12),
+          closedDate: new Date(2024, 0, 9),
+          startedDate: new Date(2024, 0, 8),
+        }),
+      ];
+
+      // Direct comparator reflexivity / no -0 / antisymmetry / transitivity checks
+      for (const a of sample) {
+        const kwSelf = keywordSortComparator(a, a, config, true);
+        expect(kwSelf).toBe(0);
+        expect(Object.is(kwSelf, -0)).toBe(false);
+
+        const baseSelf = taskComparator(a, a);
+        expect(baseSelf).toBe(0);
+        expect(Object.is(baseSelf, -0)).toBe(false);
+      }
+      for (const a of sample) {
+        for (const b of sample) {
+          const ab = keywordSortComparator(a, b, config, true);
+          const ba = keywordSortComparator(b, a, config, true);
+          expect(Math.sign(ab)).toBe(ba === 0 ? 0 : -Math.sign(ba));
+          for (const c of sample) {
+            const bc = keywordSortComparator(b, c, config, true);
+            const ac = keywordSortComparator(a, c, config, true);
+            if (ab < 0 && bc < 0) expect(ac).toBeLessThan(0);
+            if (ab === 0 && bc === 0) expect(ac).toBe(0);
+          }
+        }
+      }
+
+      // Permutation invariance + pairwise antisymmetry across all 8 methods
+      const methods = [
+        'default',
+        'sortByScheduled',
+        'sortByDeadline',
+        'sortByClosedDate',
+        'sortByStarted',
+        'sortByPriority',
+        'sortByUrgency',
+        'sortByKeyword',
+      ] as const;
+
+      for (const method of methods) {
+        const fromForward = sortTasksWithThreeBlockSystem(
+          sample,
+          now,
+          'showAll',
+          'showAll',
+          method,
+          config,
+          undefined,
+          undefined,
+          undefined,
+          true,
+        );
+        const fromReverse = sortTasksWithThreeBlockSystem(
+          [...sample].reverse(),
+          now,
+          'showAll',
+          'showAll',
+          method,
+          config,
+          undefined,
+          undefined,
+          undefined,
+          true,
+        );
+        expect(fromReverse).toEqual(fromForward);
+
+        // Verify transitivity and antisymmetry on all pairs
+        for (let i = 0; i < fromForward.length; i++) {
+          for (let j = i + 1; j < fromForward.length; j++) {
+            const a = fromForward[i];
+            const b = fromForward[j];
+            const pairAB = sortTasksWithThreeBlockSystem(
+              [a, b],
+              now,
+              'showAll',
+              'showAll',
+              method,
+              config,
+              undefined,
+              undefined,
+              undefined,
+              true,
+            );
+            const pairBA = sortTasksWithThreeBlockSystem(
+              [b, a],
+              now,
+              'showAll',
+              'showAll',
+              method,
+              config,
+              undefined,
+              undefined,
+              undefined,
+              true,
+            );
+            expect(pairAB).toEqual([a, b]);
+            expect(pairBA).toEqual([a, b]);
+          }
+        }
+      }
+    });
+
+    it('matches existing behavior identically when invertSortOrder is omitted or false', () => {
+      const config = createKeywordConfig();
+      const mix = [
+        createTask({
+          path: 'b.md',
+          line: 2,
+          state: 'TODO',
+          priority: 'low',
+          urgency: 3,
+          scheduledDate: todayDate,
+        }),
+        createTask({
+          path: 'a.md',
+          line: 1,
+          state: 'NOW',
+          priority: 'high',
+          urgency: 8,
+          scheduledDate: pastDate,
+        }),
+        createTask({
+          path: 'c.md',
+          line: 1,
+          state: 'WAIT',
+          priority: null,
+          urgency: null,
+          scheduledDate: null,
+        }),
+      ];
+
+      const methods = [
+        'default',
+        'sortByScheduled',
+        'sortByDeadline',
+        'sortByClosedDate',
+        'sortByStarted',
+        'sortByPriority',
+        'sortByUrgency',
+        'sortByKeyword',
+      ] as const;
+
+      for (const method of methods) {
+        const omitted = sortTasksWithThreeBlockSystem(
+          mix,
+          now,
+          'showAll',
+          'showAll',
+          method,
+          config,
+        );
+        const explicitFalse = sortTasksWithThreeBlockSystem(
+          mix,
+          now,
+          'showAll',
+          'showAll',
+          method,
+          config,
+          undefined,
+          undefined,
+          undefined,
+          false,
+        );
+        expect(explicitFalse).toEqual(omitted);
+      }
+    });
+  });
 });

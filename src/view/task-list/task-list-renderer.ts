@@ -26,6 +26,7 @@ export interface TaskListRendererDeps {
   getTasks(): Task[];
   getViewMode(): TaskListViewMode;
   getSortMethod(): SortMethod;
+  syncSortOrderControl?(): void;
   getSearchQuery(): string;
   isCaseSensitive(): boolean;
   getSavedScrollPosition(): number;
@@ -334,6 +335,7 @@ export class TaskListRenderer {
       const currentSortMethod = this.deps.getSortMethod();
       sortDropdown.value = currentSortMethod;
     }
+    this.deps.syncSortOrderControl?.();
 
     const mode = this.deps.getViewMode();
     const allTasks = this.deps.getTasks() ?? [];

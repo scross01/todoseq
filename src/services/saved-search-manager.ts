@@ -34,6 +34,7 @@ export function createSavedSearch(
   options: {
     viewMode?: TodoTrackerSettings['taskListViewMode'];
     sortMethod?: SortMethod;
+    invertSortOrder?: boolean;
     futureTaskSorting?: TodoTrackerSettings['futureTaskSorting'];
     matchCase?: boolean;
   } = {},
@@ -44,6 +45,7 @@ export function createSavedSearch(
     query,
     viewMode: options.viewMode,
     sortMethod: options.sortMethod,
+    invertSortOrder: options.invertSortOrder,
     futureTaskSorting: options.futureTaskSorting,
     matchCase: options.matchCase,
   };

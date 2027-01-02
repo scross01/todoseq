@@ -73,17 +73,27 @@ describe('saved-search-manager', () => {
       const search = createSavedSearch('Test', 'scheduled:today', {
         viewMode: 'hideCompleted',
         sortMethod: 'sortByScheduled',
+        invertSortOrder: true,
         futureTaskSorting: 'hideFuture',
       });
       expect(search.viewMode).toBe('hideCompleted');
       expect(search.sortMethod).toBe('sortByScheduled');
+      expect(search.invertSortOrder).toBe(true);
       expect(search.futureTaskSorting).toBe('hideFuture');
+    });
+
+    test('should preserve explicit false invertSortOrder', () => {
+      const search = createSavedSearch('Test', 'scheduled:today', {
+        invertSortOrder: false,
+      });
+      expect(search.invertSortOrder).toBe(false);
     });
 
     test('should have undefined optional fields when not provided', () => {
       const search = createSavedSearch('Test', 'tag:work');
       expect(search.viewMode).toBeUndefined();
       expect(search.sortMethod).toBeUndefined();
+      expect(search.invertSortOrder).toBeUndefined();
       expect(search.futureTaskSorting).toBeUndefined();
     });
 
@@ -130,11 +140,33 @@ describe('saved-search-manager', () => {
       const search = createSavedSearch('Name', 'query', {
         viewMode: 'hideCompleted',
         sortMethod: 'sortByPriority',
+        invertSortOrder: true,
       });
       const settings = createBaseSettings({ savedSearches: [search] });
       updateSavedSearch(settings, search.id, { name: 'Updated' });
       expect(settings.savedSearches[0].viewMode).toBe('hideCompleted');
       expect(settings.savedSearches[0].sortMethod).toBe('sortByPriority');
+      expect(settings.savedSearches[0].invertSortOrder).toBe(true);
+    });
+
+    test('should update invertSortOrder on legacy saved searches lacking the field', () => {
+      const legacySearch: SavedSearch = {
+        id: 'legacy-1',
+        name: 'Legacy',
+        query: 'tag:legacy',
+      };
+      const settings = createBaseSettings({ savedSearches: [legacySearch] });
+
+      expect(findSavedSearch(settings, 'legacy-1')?.invertSortOrder).toBeUndefined();
+
+      updateSavedSearch(settings, 'legacy-1', { invertSortOrder: true });
+      expect(settings.savedSearches[0].invertSortOrder).toBe(true);
+
+      updateSavedSearch(settings, 'legacy-1', { invertSortOrder: false });
+      expect(settings.savedSearches[0].invertSortOrder).toBe(false);
+
+      updateSavedSearch(settings, 'legacy-1', { invertSortOrder: undefined });
+      expect(settings.savedSearches[0].invertSortOrder).toBeUndefined();
     });
 
     test('should return false for non-existent ID', () => {

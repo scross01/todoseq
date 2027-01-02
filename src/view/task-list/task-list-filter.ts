@@ -94,6 +94,17 @@ export class TaskListFilter {
     contentEl.setAttr('data-sort-method', method);
   }
 
+  getInvertSortOrder(contentEl: HTMLElement, defaultInvert: boolean): boolean {
+    const attr = contentEl.getAttr('data-sort-inverted');
+    if (attr === 'true') return true;
+    if (attr === 'false') return false;
+    return defaultInvert;
+  }
+
+  setInvertSortOrder(contentEl: HTMLElement, inverted: boolean): void {
+    contentEl.setAttr('data-sort-inverted', String(inverted));
+  }
+
   filterTasksByViewMode(tasks: Task[], mode: TaskListViewMode): Task[] {
     if (mode === 'hideCompleted') {
       return tasks.filter((t) => !t.completed);
@@ -134,6 +145,7 @@ export class TaskListFilter {
     mode: TaskListViewMode,
     sortMethod: SortMethod,
     outClassifications?: Map<Task, TaskClassification>,
+    invertSortOrder = false,
   ): Task[] {
     const now = new Date();
 
@@ -173,6 +185,7 @@ export class TaskListFilter {
       sortMethod === 'sortByUrgency'
         ? this.getUrgencyAccessor(tasks)
         : undefined,
+      invertSortOrder,
     );
 
     return sortedTasks;

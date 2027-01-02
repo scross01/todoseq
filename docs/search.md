@@ -787,6 +787,7 @@ A saved search captures the complete view configuration:
 - **Search query** - the full search string
 - **View mode** - optional override (show all / sort completed last / hide completed)
 - **Sort method** - optional override (scheduled / deadline / priority / urgency / etc.)
+- **Sort order** - optional override (default / inverted)
 - **Future task sorting** - optional override (show / show upcoming / sort to end / hide)
 - **Match case** - optional override (on / off)
 
@@ -825,7 +826,7 @@ The bookmark icon only appears when the search input is non-empty. If the curren
 When a saved search is applied:
 
 - The search query is set in the search input
-- View mode, sort method, and future task settings are applied if specified
+- View mode, sort method, sort order, and future task settings are applied if specified
 - The list immediately re-renders with the saved configuration
 
 ### Editing a Saved Search

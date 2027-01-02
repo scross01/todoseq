@@ -114,6 +114,14 @@ Options:
 
 **Default**: Default (file path)
 
+### Invert Sort Order
+
+**Setting**: "Invert sort order" (toggle)
+
+**Description**: Reverse the default sort direction when the Task List opens. Toggling this setting also updates currently open Task List views immediately.
+
+**Default**: Disabled
+
 ### Week Starts On
 
 **Setting**: "Week starts on" (dropdown)

@@ -165,6 +165,62 @@ describe('TaskListFilter', () => {
     });
   });
 
+  describe('getInvertSortOrder/setInvertSortOrder', () => {
+    it('should read true and false from data-sort-inverted attribute', () => {
+      const filter = new TaskListFilter(
+        createPluginMock(),
+        (createPluginMock() as any).keywordManager,
+      );
+      expect(
+        filter.getInvertSortOrder(
+          mockElement({ 'data-sort-inverted': 'true' }),
+          false,
+        ),
+      ).toBe(true);
+      expect(
+        filter.getInvertSortOrder(
+          mockElement({ 'data-sort-inverted': 'false' }),
+          true,
+        ),
+      ).toBe(false);
+    });
+
+    it('should fall back to defaultInvert when attribute is missing or invalid', () => {
+      const filter = new TaskListFilter(
+        createPluginMock(),
+        (createPluginMock() as any).keywordManager,
+      );
+      expect(filter.getInvertSortOrder(mockElement(), true)).toBe(true);
+      expect(filter.getInvertSortOrder(mockElement(), false)).toBe(false);
+      expect(
+        filter.getInvertSortOrder(
+          mockElement({ 'data-sort-inverted': 'unexpected' }),
+          true,
+        ),
+      ).toBe(true);
+      expect(
+        filter.getInvertSortOrder(
+          mockElement({ 'data-sort-inverted': 'unexpected' }),
+          false,
+        ),
+      ).toBe(false);
+    });
+
+    it('should write string boolean value to data-sort-inverted attribute', () => {
+      const filter = new TaskListFilter(
+        createPluginMock(),
+        (createPluginMock() as any).keywordManager,
+      );
+      const el = mockElement();
+
+      filter.setInvertSortOrder(el, true);
+      expect(el.getAttr('data-sort-inverted')).toBe('true');
+
+      filter.setInvertSortOrder(el, false);
+      expect(el.getAttr('data-sort-inverted')).toBe('false');
+    });
+  });
+
   describe('transformForView', () => {
     it('should transform tasks with showAll mode', () => {
       const filter = new TaskListFilter(
@@ -183,6 +239,34 @@ describe('TaskListFilter', () => {
       );
       const result = filter.transformForView(tasks, 'showAll', 'sortByKeyword');
       expect(result).toHaveLength(3);
+    });
+
+    it('should forward invertSortOrder to three-block sorting', () => {
+      const pluginMock = createPluginMock({ futureTaskSorting: 'showAll' });
+      const filter = new TaskListFilter(
+        pluginMock,
+        (pluginMock as any).keywordManager,
+      );
+      const orderedTasks = [
+        createBaseTask({ path: 'Journal/2026-01-01.md', line: 1, text: 'Old' }),
+        createBaseTask({ path: 'Journal/2026-12-31.md', line: 1, text: 'New' }),
+      ];
+
+      expect(
+        filter
+          .transformForView(orderedTasks, 'showAll', 'default')
+          .map((t) => t.text),
+      ).toEqual(['Old', 'New']);
+      expect(
+        filter
+          .transformForView(orderedTasks, 'showAll', 'default', undefined, false)
+          .map((t) => t.text),
+      ).toEqual(['Old', 'New']);
+      expect(
+        filter
+          .transformForView(orderedTasks, 'showAll', 'default', undefined, true)
+          .map((t) => t.text),
+      ).toEqual(['New', 'Old']);
     });
   });
 

@@ -54,6 +54,7 @@ Located at the top of the Task List, the toolbar contains:
 - **Case sensitivity toggle**: Button to toggle case-sensitive search
 - **View mode icons**: Three buttons for different task display modes
 - **Sort method dropdown**: Choose how tasks are ordered
+- **Invert sort order toggle**: Button next to the sort dropdown to reverse the active sort direction
 - **Task count**: Shows "X of Y tasks" based on current filters
 
 The **sliders button** (last in the toolbar) expands and collapses a compact
@@ -199,7 +200,7 @@ A notice appears confirming the action: "Task copied", "Task moved", or "Task mi
 
 ## Sort Methods
 
-Choose how tasks are ordered with the dropdown in the toolbar. See [Sort Methods](sort-methods.md) for details.
+Choose how tasks are ordered with the dropdown in the toolbar, and use the adjacent **Invert sort order** toggle button to reverse the direction. See [Sort Methods](sort-methods.md) for details.
 
 ## Search Functionality
 
