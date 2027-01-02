@@ -152,8 +152,10 @@ jest.mock('obsidian', () => ({
 jest.mock('../src/view/task-list/task-list-view', () => ({
   TaskListView: class MockTaskListView {
     static viewType = 'todoseq-view';
+    updateSettings = jest.fn();
     updateTasks = jest.fn();
     setViewMode = jest.fn();
+    setInvertSortOrder = jest.fn();
     updateContextMenuConfig = jest.fn();
     refreshVisibleList = jest.fn().mockResolvedValue(undefined);
   },
@@ -876,6 +878,7 @@ describe('TodoTrackerSettingTab', () => {
           'Task descriptions',
           'Upcoming period (days)',
           'Default sort method',
+          'Invert sort order',
           'Week starts on',
         ],
         'Task detection': [
@@ -966,6 +969,11 @@ describe('TodoTrackerSettingTab', () => {
         type: 'toggle',
         key: 'trackClosedDate',
       });
+
+      expect(controlOf(findSetting(defs, 'Invert sort order'))).toMatchObject({
+        type: 'toggle',
+        key: 'invertSortOrder',
+      });
     });
 
     it('uses stepper controls on Obsidian 1.16.2+', () => {
@@ -1003,6 +1011,7 @@ describe('TodoTrackerSettingTab', () => {
         'Completed tasks': ['done', 'filter'],
         'Future dated tasks': ['upcoming', 'filter'],
         'Upcoming period (days)': ['days', 'window'],
+        'Invert sort order': ['reverse', 'descending'],
         'Week starts on': ['calendar', 'week'],
         'Enable smart date recognition': ['natural language', 'dates'],
         'Inactive keywords': ['todo', 'states'],
@@ -1057,6 +1066,37 @@ describe('TodoTrackerSettingTab', () => {
       expect(
         appMock.workspace.getLeavesOfType as jest.Mock,
       ).toHaveBeenCalledWith('todoseq-view');
+    });
+
+    it('setControlValue for invertSortOrder writes, persists, and syncs open TaskListView leaves', async () => {
+      const { TaskListView } = jest.requireMock(
+        '../src/view/task-list/task-list-view',
+      ) as {
+        TaskListView: new () => {
+          updateSettings: jest.Mock;
+          updateTasks: jest.Mock;
+          setViewMode: jest.Mock;
+          setInvertSortOrder: jest.Mock;
+          updateContextMenuConfig: jest.Mock;
+          refreshVisibleList: jest.Mock;
+        };
+      };
+      const mockView = new TaskListView();
+      (appMock.workspace.getLeavesOfType as jest.Mock).mockReturnValue([
+        { view: mockView },
+      ]);
+
+      const settings = pluginMock.settings as unknown as {
+        invertSortOrder: boolean;
+      };
+
+      await (settingTab as any).setControlValue('invertSortOrder', true);
+
+      expect(settings.invertSortOrder).toBe(true);
+      expect(pluginMock.saveSettings as jest.Mock).toHaveBeenCalledTimes(1);
+      expect(mockView.setInvertSortOrder).toHaveBeenCalledWith(true);
+      expect(mockView.updateSettings).toHaveBeenCalledTimes(1);
+      expect(mockView.refreshVisibleList).toHaveBeenCalledTimes(1);
     });
 
     it.each([

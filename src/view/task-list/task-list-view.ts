@@ -44,6 +44,7 @@ export class TaskListView extends ItemView {
   tasks: Task[];
   private defaultViewMode: TaskListViewMode;
   private defaultSortMethod: SortMethod;
+  private defaultInvertSortOrder: boolean;
   private readonly toolbar: TaskListToolbar;
   private _searchKeyHandler: ((e: KeyboardEvent) => void) | undefined;
   private isCaseSensitive = false;
@@ -114,6 +115,7 @@ export class TaskListView extends ItemView {
     this.tasks = taskStateManager.getTasks();
     this.defaultViewMode = defaultViewMode;
     this.defaultSortMethod = plugin.settings.defaultSortMethod;
+    this.defaultInvertSortOrder = Boolean(plugin.settings.invertSortOrder);
     this.keywordManager = keywordManager;
     this.plugin = plugin;
     // Capture the coordinator from the plugin (set by PluginLifecycleManager).
@@ -158,6 +160,7 @@ export class TaskListView extends ItemView {
       getTasks: () => this.tasks,
       getViewMode: () => this.getViewMode(),
       getSortMethod: () => this.getSortMethod(),
+      syncSortOrderControl: () => this.syncSortOrderControl(),
       getSearchQuery: () => this.getSearchQuery(),
       isCaseSensitive: () => this.isCaseSensitive,
       getSavedScrollPosition: () => this.savedScrollPosition,
@@ -215,6 +218,7 @@ export class TaskListView extends ItemView {
       getSaveSearchBtn: () => this.toolbar.getSaveSearchBtn(),
       getViewMode: () => this.getViewMode(),
       getSortMethod: () => this.getSortMethod(),
+      getInvertSortOrder: () => this.getInvertSortOrder(),
       getCaseSensitive: () => this.isCaseSensitive,
       setSavedSearchesInDropdown: (savedSearches) =>
         this.searchSuggestions.refreshSavedSearches(savedSearches),
@@ -225,6 +229,8 @@ export class TaskListView extends ItemView {
       setViewMode: (mode) => this.setViewMode(mode),
       getSortMethod: () => this.getSortMethod(),
       setSortMethod: (method) => this.setSortMethod(method),
+      getInvertSortOrder: () => this.getInvertSortOrder(),
+      setInvertSortOrder: (inverted) => this.setInvertSortOrder(inverted),
       getSearchQuery: () => this.getSearchQuery(),
       setSearchQuery: (q) => this.setSearchQuery(q),
       getCaseSensitive: () => this.isCaseSensitive,
@@ -358,6 +364,22 @@ export class TaskListView extends ItemView {
     this.contentEl.setAttr('data-sort-method', method);
   }
 
+  private getInvertSortOrder(): boolean {
+    const attr = this.contentEl.getAttr('data-sort-inverted');
+    if (attr === 'true') return true;
+    if (attr === 'false') return false;
+    return this.defaultInvertSortOrder;
+  }
+
+  setInvertSortOrder(inverted: boolean): void {
+    this.contentEl.setAttr('data-sort-inverted', String(inverted));
+    this.syncSortOrderControl();
+  }
+
+  private syncSortOrderControl(): void {
+    this.toolbar.syncSortOrderButton(this.getInvertSortOrder(), this.contentEl);
+  }
+
   /** Non-mutating transform for rendering */
   private transformForView(
     tasks: Task[],
@@ -365,11 +387,13 @@ export class TaskListView extends ItemView {
     outClassifications?: Map<Task, TaskClassification>,
   ): Task[] {
     const sortMethod = this.getSortMethod();
+    const invertSortOrder = this.getInvertSortOrder();
     return this.taskListFilter.transformForView(
       tasks,
       mode,
       sortMethod,
       outClassifications,
+      invertSortOrder,
     );
   }
 
@@ -427,6 +451,11 @@ export class TaskListView extends ItemView {
       if (sortDropdown) {
         sortDropdown.value = search.sortMethod;
       }
+    }
+
+    // Apply sort order override if specified
+    if (search.invertSortOrder !== undefined) {
+      this.setInvertSortOrder(search.invertSortOrder);
     }
 
     // Apply future task sorting override if specified
@@ -492,6 +521,8 @@ export class TaskListView extends ItemView {
     this.setSearchQuery('');
     this.setViewMode(this.plugin.settings.taskListViewMode);
     this.setSortMethod(this.plugin.settings.defaultSortMethod);
+    this.defaultInvertSortOrder = Boolean(this.plugin.settings.invertSortOrder);
+    this.setInvertSortOrder(this.defaultInvertSortOrder);
     this.isCaseSensitive = false;
 
     // Sync visible toolbar controls (same defensive lookups as applySavedSearch).
@@ -830,6 +861,8 @@ export class TaskListView extends ItemView {
     // Menu builder now directly accesses the plugin's keyword manager, so no need to recreate it
 
     // Update task list filter with new keyword manager
+    this.defaultInvertSortOrder = Boolean(this.plugin.settings.invertSortOrder);
+    this.syncSortOrderControl();
     this.taskListFilter = new TaskListFilter(this.plugin, this.keywordManager);
 
     // Update task item renderer with new keyword manager and state manager

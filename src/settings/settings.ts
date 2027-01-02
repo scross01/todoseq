@@ -169,6 +169,16 @@ export class TodoTrackerSettingTab extends PluginSettingTab {
     },
     taskListViewMode: () => this.refreshViews(),
     futureTaskSorting: () => this.refreshViews(),
+    invertSortOrder: (value) => {
+      const inverted = Boolean(value);
+      const leaves = this.app.workspace.getLeavesOfType('todoseq-view');
+      for (const leaf of leaves) {
+        if (leaf.view instanceof TaskListView) {
+          leaf.view.setInvertSortOrder(inverted);
+        }
+      }
+      return this.refreshViews();
+    },
     taskDescriptionDisplay: () => this.refreshViews(),
     upcomingPeriod: () => this.refreshViews(),
     defaultDeadlineWarningPeriod: () => this.refreshViews(),
@@ -429,6 +439,12 @@ export class TodoTrackerSettingTab extends PluginSettingTab {
               },
               defaultValue: 'default',
             },
+          },
+          {
+            name: 'Invert sort order',
+            desc: 'Reverse the sort direction when the task list opens.',
+            aliases: ['reverse', 'descending'],
+            control: { type: 'toggle', key: 'invertSortOrder' },
           },
           {
             name: 'Week starts on',

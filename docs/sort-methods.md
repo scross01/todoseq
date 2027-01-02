@@ -55,6 +55,17 @@ If you have current tasks with keywords DOING, TODO, and WAIT, they will be orde
 
 Within each group, tasks follow the keyword order currently defined in settings.
 
+### Inverting Sort Order
+
+Use the **Invert sort order** toggle button next to the sort dropdown in the Task List toolbar to reverse the active sort method's direction. You can also set the default direction under **Settings → Task list → Invert sort order**, or override it per [Saved Search](search.md#saved-searches).
+
+Inverting follows four shared rules across all sort methods:
+
+- **Primary direction reverses**: Default sorts file paths from Z to A and line numbers from high to low (useful for showing tasks from newer dated journal notes such as `Journal/2026-12-31.md` before `Journal/2026-01-01.md`); date sorts order latest first; Priority orders Low (`[#C]`) → Medium (`[#B]`) → High (`[#A]`); Urgency orders lowest to highest; and Keyword reverses both the group order and keyword order within each group.
+- **Blocks keep their position**: When future or completed tasks are set to sort to the end, the main, future, and completed blocks remain in that order and each block is inverted independently.
+- **Missing fields stay at the end**: Tasks without the sorted field (no date, no priority, or no urgency score) always remain at the end of their block.
+- **Tie-breaking stays stable**: When two tasks share the same primary sort value (or both lack it), secondary tie-breaking keeps its normal forward order.
+
 ### Note on Warning Periods
 
 Warning periods (`-Nd` syntax on SCHEDULED/DEADLINE dates) affect when tasks become visible in the task list (their effective visibility date), but do not change how tasks are sorted within their block. Sort methods use the actual scheduled/deadline dates, not the effective visibility dates.

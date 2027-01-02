@@ -408,6 +408,239 @@ describe('TaskListView', () => {
     });
   });
 
+  describe('invert sort order', () => {
+    function ensureContentEl(): HTMLElement {
+      if (!view['contentEl']) {
+        view['contentEl'] = activeDocument.createElement('div');
+      }
+      return view['contentEl'];
+    }
+
+    it('falls back to defaultInvertSortOrder and persists explicit false without removing the attribute', () => {
+      const contentEl = ensureContentEl();
+      view['defaultInvertSortOrder'] = true;
+      expect(view['getInvertSortOrder']()).toBe(true);
+
+      view.setInvertSortOrder(false);
+      expect(contentEl.getAttr('data-sort-inverted')).toBe('false');
+      expect(view['getInvertSortOrder']()).toBe(false);
+
+      view.setInvertSortOrder(true);
+      expect(contentEl.getAttr('data-sort-inverted')).toBe('true');
+      expect(view['getInvertSortOrder']()).toBe(true);
+    });
+
+    it('passes getInvertSortOrder() as the 5th argument to TaskListFilter.transformForView', () => {
+      ensureContentEl();
+      const filterSpy = jest.spyOn(view['taskListFilter'], 'transformForView');
+
+      view['transformForView'](view.tasks, 'showAll');
+      expect(filterSpy).toHaveBeenLastCalledWith(
+        view.tasks,
+        'showAll',
+        'default',
+        undefined,
+        false,
+      );
+
+      view.setInvertSortOrder(true);
+      view['transformForView'](view.tasks, 'showAll');
+      expect(filterSpy).toHaveBeenLastCalledWith(
+        view.tasks,
+        'showAll',
+        'default',
+        undefined,
+        true,
+      );
+    });
+
+    it('renders the invert sort order button inside .search-results-info .todoseq-sort-controls and toggles via click, Enter, and Space', () => {
+      const contentEl = ensureContentEl();
+      const { setIcon, setTooltip } = jest.requireMock('obsidian') as {
+        setIcon: jest.Mock;
+        setTooltip: jest.Mock;
+      };
+      const refreshSpy = jest
+        .spyOn(
+          view as unknown as { refreshVisibleList: jest.Mock },
+          'refreshVisibleList',
+        )
+        .mockResolvedValue(undefined);
+
+      view['buildToolbar'](contentEl);
+
+      const sortControls = contentEl.querySelector(
+        '.search-results-info .todoseq-sort-controls',
+      );
+      expect(sortControls).not.toBeNull();
+      const select = sortControls!.querySelector(
+        'select[aria-label="Sort tasks by"]',
+      );
+      const btn = sortControls!.querySelector(
+        '.todoseq-sort-order-btn',
+      ) as HTMLElement | null;
+      expect(select).not.toBeNull();
+      expect(btn).not.toBeNull();
+
+      expect(btn!.getAttribute('role')).toBe('button');
+      expect(btn!.getAttribute('tabindex')).toBe('0');
+      expect(btn!.getAttribute('aria-label')).toBe('Invert sort order');
+      expect(btn!.getAttribute('aria-pressed')).toBe('false');
+      expect(btn!.hasClass('is-active')).toBe(false);
+      expect(setIcon).toHaveBeenCalledWith(btn, 'lucide-arrow-up-down');
+      expect(setTooltip).toHaveBeenCalledWith(btn, 'Invert sort order');
+
+      // Click toggles to inverted without mutating plugin settings
+      btn!.click();
+      expect(contentEl.getAttr('data-sort-inverted')).toBe('true');
+      expect(btn!.getAttribute('aria-pressed')).toBe('true');
+      expect(btn!.hasClass('is-active')).toBe(true);
+      expect(setTooltip).toHaveBeenLastCalledWith(
+        btn,
+        'Restore default sort order',
+      );
+      expect(refreshSpy).toHaveBeenLastCalledWith(true);
+      expect(
+        (pluginMock.settings as { invertSortOrder: boolean }).invertSortOrder,
+      ).toBe(false);
+
+      // Space key toggles back and prevents default scrolling
+      const spaceEvent = new KeyboardEvent('keydown', {
+        key: ' ',
+        cancelable: true,
+      });
+      btn!.dispatchEvent(spaceEvent);
+      expect(spaceEvent.defaultPrevented).toBe(true);
+      expect(contentEl.getAttr('data-sort-inverted')).toBe('false');
+      expect(btn!.getAttribute('aria-pressed')).toBe('false');
+      expect(btn!.hasClass('is-active')).toBe(false);
+      expect(setTooltip).toHaveBeenLastCalledWith(btn, 'Invert sort order');
+      expect(refreshSpy).toHaveBeenLastCalledWith(true);
+
+      // Enter key toggles to inverted and prevents default
+      const enterEvent = new KeyboardEvent('keydown', {
+        key: 'Enter',
+        cancelable: true,
+      });
+      btn!.dispatchEvent(enterEvent);
+      expect(enterEvent.defaultPrevented).toBe(true);
+      expect(contentEl.getAttr('data-sort-inverted')).toBe('true');
+      expect(btn!.getAttribute('aria-pressed')).toBe('true');
+      expect(btn!.hasClass('is-active')).toBe(true);
+      expect(refreshSpy).toHaveBeenLastCalledWith(true);
+    });
+
+    it('applies saved search invertSortOrder overrides and preserves current order when undefined', async () => {
+      const contentEl = ensureContentEl();
+      const refreshSpy = jest
+        .spyOn(
+          view as unknown as { refreshVisibleList: jest.Mock },
+          'refreshVisibleList',
+        )
+        .mockResolvedValue(undefined);
+
+      view['buildToolbar'](contentEl);
+      const btn = contentEl.querySelector(
+        '.todoseq-sort-order-btn',
+      ) as HTMLElement;
+
+      // Saved search with invertSortOrder: true
+      await view['applySavedSearch'](
+        createSavedSearch('Recent', 'state:active', {
+          invertSortOrder: true,
+        }),
+      );
+      expect(view['getInvertSortOrder']()).toBe(true);
+      expect(btn.hasClass('is-active')).toBe(true);
+      expect(btn.getAttribute('aria-pressed')).toBe('true');
+
+      // Legacy saved search without invertSortOrder keeps current state
+      await view['applySavedSearch']({
+        id: 'legacy-search',
+        name: 'Legacy',
+        query: 'tag:work',
+      });
+      expect(view['getInvertSortOrder']()).toBe(true);
+      expect(btn.hasClass('is-active')).toBe(true);
+      expect(btn.getAttribute('aria-pressed')).toBe('true');
+
+      // Saved search with explicit invertSortOrder: false restores default order
+      await view['applySavedSearch'](
+        createSavedSearch('Normal', 'tag:work', {
+          invertSortOrder: false,
+        }),
+      );
+      expect(view['getInvertSortOrder']()).toBe(false);
+      expect(btn.hasClass('is-active')).toBe(false);
+      expect(btn.getAttribute('aria-pressed')).toBe('false');
+      expect(refreshSpy).toHaveBeenCalledWith(true);
+    });
+
+    it('resetUiStateToDefaults restores plugin invertSortOrder and syncs manually mounted sort button', async () => {
+      const contentEl = ensureContentEl();
+      (pluginMock.settings as { invertSortOrder: boolean }).invertSortOrder =
+        true;
+
+      // Manually mounted button (toolbar not built) tests fallbackContainer lookup
+      const btn = activeDocument.createElement('div');
+      btn.className = 'clickable-icon todoseq-sort-order-btn';
+      btn.setAttribute('aria-pressed', 'false');
+      contentEl.appendChild(btn);
+
+      view.setInvertSortOrder(false);
+      expect(btn.hasClass('is-active')).toBe(false);
+
+      jest
+        .spyOn(
+          view as unknown as { refreshVisibleList: jest.Mock },
+          'refreshVisibleList',
+        )
+        .mockResolvedValue(undefined);
+
+      await view.resetUiStateToDefaults();
+
+      expect(view['getInvertSortOrder']()).toBe(true);
+      expect(contentEl.getAttr('data-sort-inverted')).toBe('true');
+      expect(btn.hasClass('is-active')).toBe(true);
+      expect(btn.getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('updateSettings refreshes defaultInvertSortOrder without overwriting an active view override', () => {
+      const contentEl = ensureContentEl();
+      (pluginMock as Record<string, unknown>).vaultScanner = {
+        getKeywordManager: jest.fn().mockReturnValue({}),
+      };
+      jest
+        .spyOn(
+          view as unknown as { refreshVisibleList: jest.Mock },
+          'refreshVisibleList',
+        )
+        .mockResolvedValue(undefined);
+
+      view['buildToolbar'](contentEl);
+      const btn = contentEl.querySelector(
+        '.todoseq-sort-order-btn',
+      ) as HTMLElement;
+
+      // Without a view-level attribute override, updateSettings applies new default
+      (pluginMock.settings as { invertSortOrder: boolean }).invertSortOrder =
+        true;
+      view.updateSettings();
+      expect(view['getInvertSortOrder']()).toBe(true);
+      expect(btn.hasClass('is-active')).toBe(true);
+      expect(btn.getAttribute('aria-pressed')).toBe('true');
+
+      // With an explicit view override, updateSettings preserves the view override
+      view.setInvertSortOrder(false);
+      (pluginMock.settings as { invertSortOrder: boolean }).invertSortOrder =
+        true;
+      view.updateSettings();
+      expect(view['getInvertSortOrder']()).toBe(false);
+      expect(btn.hasClass('is-active')).toBe(false);
+      expect(btn.getAttribute('aria-pressed')).toBe('false');
+    });
+  });
+
   describe('search query', () => {
     it('should set and get search query', () => {
       if (!view['contentEl']) {

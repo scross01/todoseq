@@ -13,6 +13,8 @@ export interface SavedSearchDialogOptions {
   currentViewMode?: TaskListViewMode;
   /** Current sort method to pre-fill */
   currentSortMethod?: SortMethod;
+  /** Current sort order inversion state to pre-fill */
+  currentInvertSortOrder?: boolean;
   /** Current future task sorting to pre-fill */
   currentFutureTaskSorting?: TodoTrackerSettings['futureTaskSorting'];
   /** Current match case state to pre-fill */
@@ -154,6 +156,34 @@ export class SavedSearchDialog {
       this.options.currentSortMethod ??
       '';
 
+    // Sort order field
+    const sortOrderGroup = form.createDiv({
+      cls: 'todoseq-saved-search-field',
+    });
+    sortOrderGroup.createEl('label', { text: 'Sort order' });
+    const sortOrderSelect = sortOrderGroup.createEl('select');
+    const sortOrderOptions = [
+      { value: '', label: 'Use current setting' },
+      { value: 'default', label: 'Default' },
+      { value: 'inverted', label: 'Inverted' },
+    ];
+    for (const opt of sortOrderOptions) {
+      sortOrderSelect.createEl('option', {
+        attr: { value: opt.value },
+        text: opt.label,
+      });
+    }
+    const prefilledInvert = isEdit
+      ? this.options.existingSearch?.invertSortOrder
+      : this.options.currentInvertSortOrder;
+    if (prefilledInvert === true) {
+      sortOrderSelect.value = 'inverted';
+    } else if (prefilledInvert === false) {
+      sortOrderSelect.value = 'default';
+    } else {
+      sortOrderSelect.value = '';
+    }
+
     // Completed tasks view mode field
     const viewModeGroup = form.createDiv({
       cls: 'todoseq-saved-search-field',
@@ -249,6 +279,12 @@ export class SavedSearchDialog {
         viewMode: (viewModeSelect.value || undefined) as
           TaskListViewMode | undefined,
         sortMethod: (sortSelect.value || undefined) as SortMethod | undefined,
+        invertSortOrder:
+          sortOrderSelect.value === 'inverted'
+            ? true
+            : sortOrderSelect.value === 'default'
+              ? false
+              : undefined,
         futureTaskSorting: (futureSelect.value || undefined) as
           TodoTrackerSettings['futureTaskSorting'] | undefined,
         matchCase:

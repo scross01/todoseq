@@ -474,10 +474,20 @@ describe('settings-utils', () => {
       expect(getSettingsFingerprint(a)).not.toBe(getSettingsFingerprint(b));
     });
 
-    test('ignores non-formatting fields (defaultSortMethod, etc.)', () => {
-      const a = createBaseSettings({ defaultSortMethod: 'sortByDeadline' });
-      const b = createBaseSettings({ defaultSortMethod: 'sortByPriority' });
+    test('ignores non-formatting fields (defaultSortMethod, invertSortOrder, etc.)', () => {
+      const a = createBaseSettings({
+        defaultSortMethod: 'sortByDeadline',
+        invertSortOrder: false,
+      });
+      const b = createBaseSettings({
+        defaultSortMethod: 'sortByPriority',
+        invertSortOrder: true,
+      });
       expect(getSettingsFingerprint(a)).toBe(getSettingsFingerprint(b));
+    });
+
+    test('DefaultSettings.invertSortOrder is false', () => {
+      expect(DefaultSettings.invertSortOrder).toBe(false);
     });
 
     test('ignores the Reading-view property hide setting', () => {
@@ -557,6 +567,14 @@ describe('settings-utils', () => {
         const changedSettings = {
           ...baseSettings,
           defaultSortMethod: 'sortByPriority' as const,
+        };
+        expect(detector.hasChanged(changedSettings)).toBe(false);
+      });
+
+      test('should NOT detect changes in invertSortOrder', () => {
+        const changedSettings = {
+          ...baseSettings,
+          invertSortOrder: true,
         };
         expect(detector.hasChanged(changedSettings)).toBe(false);
       });

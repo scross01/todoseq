@@ -8,6 +8,8 @@ export interface TaskListToolbarDeps {
   setViewMode(mode: TaskListViewMode): void;
   getSortMethod(): SortMethod;
   setSortMethod(method: SortMethod): void;
+  getInvertSortOrder(): boolean;
+  setInvertSortOrder(inverted: boolean): void;
   getSearchQuery(): string;
   setSearchQuery(q: string): void;
   getCaseSensitive(): boolean;
@@ -30,6 +32,7 @@ export interface TaskListToolbarDeps {
 export class TaskListToolbar {
   private searchInputEl: HTMLInputElement | null = null;
   private saveSearchBtn: HTMLElement | null = null;
+  private sortOrderBtn: HTMLElement | null = null;
   private searchRefreshDebounceTimer: number | null = null;
   private readonly SEARCH_REFRESH_DEBOUNCE_MS = 250; // 250ms debounce for search refresh
 
@@ -43,6 +46,26 @@ export class TaskListToolbar {
     return this.saveSearchBtn;
   }
 
+  /** Sync the sort-order toggle button's active state, ARIA pressed state, and tooltip. */
+  syncSortOrderButton(
+    inverted: boolean,
+    fallbackContainer?: HTMLElement,
+  ): void {
+    const btn =
+      this.sortOrderBtn ??
+      fallbackContainer?.querySelector<HTMLElement>(
+        '.todoseq-sort-order-btn',
+      ) ??
+      null;
+    if (!btn) return;
+    btn.toggleClass('is-active', inverted);
+    btn.setAttr('aria-pressed', String(inverted));
+    setTooltip(
+      btn,
+      inverted ? 'Restore default sort order' : 'Invert sort order',
+    );
+  }
+
   /** Clear timers and element references when the view closes. */
   cleanup(): void {
     if (this.searchRefreshDebounceTimer) {
@@ -51,6 +74,7 @@ export class TaskListToolbar {
     }
     this.searchInputEl = null;
     this.saveSearchBtn = null;
+    this.sortOrderBtn = null;
   }
 
   /** Build toolbar with icon-only mode buttons plus right-aligned search; dispatch event for persistence */
@@ -403,9 +427,11 @@ export class TaskListToolbar {
 
     this.deps.mountIssuesSurface(toolbar, searchResultsInfo);
 
-    // Right side: sort dropdown
-    // const sortDropdown = searchResultsInfo.createEl('div');
-    const select = searchResultsInfo.createEl('select', {
+    // Right side: sort dropdown and invert sort order toggle
+    const sortControls = searchResultsInfo.createDiv({
+      cls: 'todoseq-sort-controls',
+    });
+    const select = sortControls.createEl('select', {
       cls: 'dropdown',
       attr: {
         'aria-label': 'Sort tasks by',
@@ -465,6 +491,33 @@ export class TaskListToolbar {
       // Refresh the visible list (transformForView will handle the sorting)
       // Reset to top since sort order changed fundamentally
       void this.deps.refreshVisibleList(true);
+    });
+
+    const sortOrderBtn = sortControls.createDiv({
+      cls: 'clickable-icon todoseq-sort-order-btn',
+      attr: {
+        role: 'button',
+        tabindex: '0',
+        'aria-label': 'Invert sort order',
+      },
+    });
+    setIcon(sortOrderBtn, 'lucide-arrow-up-down');
+    this.sortOrderBtn = sortOrderBtn;
+    this.syncSortOrderButton(this.deps.getInvertSortOrder());
+
+    const toggleSortOrder = () => {
+      const next = !this.deps.getInvertSortOrder();
+      this.deps.setInvertSortOrder(next);
+      this.syncSortOrderButton(next);
+      void this.deps.refreshVisibleList(true);
+    };
+
+    sortOrderBtn.addEventListener('click', toggleSortOrder);
+    sortOrderBtn.addEventListener('keydown', (e: KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleSortOrder();
+      }
     });
 
     // Keep a reference for keyboard handlers to focus later
